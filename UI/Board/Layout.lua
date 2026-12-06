@@ -501,6 +501,7 @@ local function build()
     again:SetPoint("BOTTOMLEFT", f.over, "BOTTOM", 6, 20)
     again:SetText("Rematch")
     again:SetScript("OnClick", function() TC:Safe("rematch", Board.Rematch, Board) end)
+    f.over.leave, f.over.again = leave, again
     f.over:Hide()
 
     f.choice = P.buildChoice()

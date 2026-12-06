@@ -155,6 +155,9 @@ local function addHover(w)
     w:HookScript("OnLeave", function(self) self.hover:Hide() end)
 end
 
+-- The menu's craft and disenchant, for the controller (its buttons can't open the game's menu safely).
+CardWidget.CraftOne, CardWidget.DisenchantOne = craftOne, disenchantOne
+
 function CardWidget:Create(parent)
     local w = CreateFrame("Button", nil, parent)
     w:SetSize(W, H)
@@ -177,11 +180,18 @@ function CardWidget:Create(parent)
     w.body:SetAllPoints()
     w.trim = w.dress:CreateTexture(nil, "ARTWORK")
     w.trim:SetAllPoints()
-    w.wings = w.dress:CreateTexture(nil, "ARTWORK", nil, 2)
-    w.wings:SetTexture(Art:Tex("frame_legendary"))
-    local leg = LAYOUT.card.legendary
-    w.wings:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -leg[1] * H)
-    w.wings:SetPoint("BOTTOMRIGHT", w, "TOPLEFT", W, -leg[2] * H)
+    -- A legendary has a soft gold halo round its edge (Textures/card_glow, behind the card), not wings:
+    -- wings stuck out of the top where neighbouring cards in a hand covered or cut them, and sat on
+    -- the class crest.
+    local m = LAYOUT.card.glow
+    w.halo = w:CreateTexture(nil, "BACKGROUND")
+    w.halo:SetTexture(Art:Tex("card_glow"))
+    w.halo:SetBlendMode("ADD")
+    w.halo:SetVertexColor(1, 0.8, 0.2)
+    w.halo:SetAlpha(0.9)
+    w.halo:SetPoint("TOPLEFT", w, "TOPLEFT", -m[1] * W, m[2] * H)
+    w.halo:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", m[1] * W, -m[2] * H)
+    w.halo:Hide()
     w.hover = w.dress:CreateTexture(nil, "OVERLAY", nil, 7)
     w.hover:SetAllPoints()
     w.hover:SetBlendMode("ADD")
@@ -384,7 +394,7 @@ function CardWidget.SetCard(w, id)
     else
         w.rarity:Hide()
     end
-    w.wings:SetShown(card.rarity == "LEGENDARY")
+    w.halo:SetShown(card.rarity == "LEGENDARY")
 
     if card.type == "MINION" then
         w.attack.text:SetText(card.attack)
@@ -443,9 +453,10 @@ function CardWidget.SetCard(w, id)
     end
 
     local owned = w.game or have > 0
-    for _, t in ipairs({ w.art, w.body, w.trim, w.wings, w.rarity, w.cost.tex, w.attack.tex, w.health.tex }) do
+    for _, t in ipairs({ w.art, w.body, w.trim, w.rarity, w.cost.tex, w.attack.tex, w.health.tex }) do
         t:SetDesaturated(not owned)
     end
+    if not owned then w.halo:Hide() end   -- a card you don't have yet has no glow
     if w.game then
         -- A card in a match: always "owned"; the cost shown is what it costs now.
         w.count:SetText("")

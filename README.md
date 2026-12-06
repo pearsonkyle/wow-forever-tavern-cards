@@ -80,6 +80,23 @@ card played. Drag the table to move it; pull its corner to resize.
 </tr>
 </table>
 
+## Controller
+
+Tavern Cards works with a controller (handhelds, Android, Steam Deck). Press any D-pad or face button with the
+card book or the table open and a gold ring shows where you are.
+
+| | Card book | Tavern table |
+|---|---|---|
+| D-pad / left stick | Move the ring | Move the ring (mid-move, only legal choices) |
+| Right stick | Step through every card in reading order | Step through every unit and choice |
+| A / B | Select / close | Select / cancel a half-made move |
+| X / Y | Craft / disenchant the card | X: hero power |
+| LB, RB | Previous / next tab | LB: your hand, RB: End Turn |
+| LT, RT | Previous / next page | LT: your board, RT: theirs |
+| Start, Select | | Return to the Play tab, Concede |
+
+`/tc pad off` turns it off. `/tc pad log` prints every button the game sends, which helps if one does nothing.
+
 ## Licence
 
 The code is [GPL-3.0-or-later](LICENSE): share changes under the same licence. Releases up to v0.1.0-alpha.7
