@@ -499,6 +499,8 @@ function Board:Refresh()
     else
         S.frame.over:Hide()
     end
+    TC.Pad:Validate(S.frame)
+    TC.Pad:RefreshHints()
 end
 
 -- ---- decisions ---------------------------------------------------------------------------------
@@ -999,6 +1001,115 @@ local function onMatch(what, seat, move)
 end
 
 Match:Subscribe(onMatch)
+
+-- ---- controller ----------------------------------------------------------------------------------
+-- The focus ring (UI/Gamepad.lua) moves between whatever can be clicked right now; A clicks it, so every
+-- check in the click handlers above still applies. Mid-move only the legal choices are reachable.
+
+local function shownList(list)
+    local out = {}
+    for _, w in ipairs(list) do
+        if w and w:IsShown() then out[#out + 1] = w end
+    end
+    return out
+end
+
+local function padFrames()
+    local f = S.frame
+    local dialog = TC.Pad.DialogFrames()
+    if dialog then return dialog end
+    if f.over:IsShown() then return shownList({ f.over.leave, f.over.again }) end
+    local c = f.choice
+    if c:IsShown() then
+        local out = shownList(c.cards)
+        for _, b in ipairs(shownList(c.buttons)) do out[#out + 1] = b end
+        if c.confirm:IsShown() then out[#out + 1] = c.confirm end
+        return out
+    end
+    if S.sel and (S.sel.step == "target" or S.sel.step == "position") then
+        local out, seen = shownList(f.gaps), {}
+        for _, x in ipairs(S.sel.list) do
+            local t = x.move.raw.target
+            if t and t ~= 0 and widgets[t] and not seen[t] and widgets[t]:IsShown()
+                and (S.sel.step == "target" or x.move.raw.position == -1) then
+                seen[t] = true
+                out[#out + 1] = widgets[t]
+            end
+        end
+        return out
+    end
+    local out = shownList(f.hand.cards)
+    for _, list in ipairs({ f.rows[0], f.rows[1] }) do
+        for _, w in ipairs(shownList(list)) do out[#out + 1] = w end
+    end
+    for seat = 0, 1 do
+        for _, w in ipairs(shownList({ f.heroes[seat], f.powers[seat], f.weapons[seat] })) do out[#out + 1] = w end
+    end
+    for _, w in ipairs(shownList({ f.endTurn, f.launch, f.claim, f.concede, f.leave })) do out[#out + 1] = w end
+    return out
+end
+
+local function padHints()
+    local G = TC.Pad.Glyph
+    if TC.Pad.DialogFrames() then return ("%s Choose   %s No"):format(G("PAD1"), G("PAD2")) end
+    if S.frame.over:IsShown() then return ("%s Select"):format(G("PAD1")) end
+    if S.frame.choice:IsShown() then return ("%s Pick   %s Move"):format(G("PAD1"), G("DPAD")) end
+    if S.sel and S.sel.step == "position" then
+        return ("%s Place here   %s Choose a slot   %s Cancel"):format(G("PAD1"), G("DPAD"), G("PAD2"))
+    elseif S.sel then
+        return ("%s Choose   %s or %s Next legal choice   %s Cancel"):format(G("PAD1"), G("DPAD"), G("RSTICK"),
+            G("PAD2"))
+    end
+    return ("%s Select   %s Hero power   %s Hand   %s End turn   %s/%s Boards   %s Every unit   %s Return   %s Concede")
+        :format(G("PAD1"), G("PAD3"), G("PADLSHOULDER"), G("PADRSHOULDER"), G("PADLTRIGGER"), G("PADRTRIGGER"),
+            G("RSTICK"), G("PADFORWARD"), G("PADBACK"))
+end
+
+function Board:AttachPad()
+    local f = S.frame
+    local Pad = TC.Pad
+    local function focusFirst(list)
+        local first = shownList(list)[1]
+        if first then Pad:Focus(first) end
+    end
+    local function modalOpen()
+        return Pad.DialogFrames() or f.over:IsShown() or f.choice:IsShown()
+    end
+    Pad:Attach(f, {
+        candidates = padFrames,
+        default = function(frames)
+            if not modalOpen() and not S.sel then
+                local hand = shownList(f.hand.cards)
+                if hand[1] then return hand[math.ceil(#hand / 2)] end
+            end
+            return frames[1]
+        end,
+        back = function()
+            local _, dialog = Pad.DialogFrames()
+            if dialog then
+                dialog.no:Click()
+            elseif S.sel then
+                Board:Cancel()
+            end
+        end,
+        keys = {
+            PAD3 = function() if not modalOpen() and f.powers[0]:IsShown() then f.powers[0]:Click("LeftButton") end end,
+            PADLSHOULDER = function()
+                local hand = shownList(f.hand.cards)
+                if not modalOpen() and not S.sel and hand[1] then Pad:Focus(hand[math.ceil(#hand / 2)]) end
+            end,
+            PADRSHOULDER = function() if not modalOpen() and not S.sel then Pad:Focus(f.endTurn) end end,
+            PADLTRIGGER = function() if not modalOpen() and not S.sel then focusFirst(f.rows[0]) end end,
+            PADRTRIGGER = function() if not modalOpen() and not S.sel then focusFirst(f.rows[1]) end end,
+            PADFORWARD = function()
+                if not modalOpen() then C_Timer.After(0, function() f.leave:Click("LeftButton") end) end
+            end,
+            PADBACK = function() if not modalOpen() and f.concede:IsEnabled() then f.concede:Click("LeftButton") end end,
+        },
+        hints = padHints,
+        hintY = 4,   -- the table's hand fills the bottom: the strip sits right on the edge
+    })
+end
 
 -- Shared with the other board files.
 P.buildChoice = buildChoice

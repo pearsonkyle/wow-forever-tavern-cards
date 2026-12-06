@@ -80,7 +80,10 @@ local function build(parent)
 
     local tiles = {}
     local empty = panel:CreateFontString(nil, "OVERLAY", "QuestFont_Large")
-    empty:SetPoint("CENTER", 0, 20)
+    -- On the left page, wrapped, so the book's spine never cuts the sentence.
+    empty:SetPoint("TOPLEFT", panel, "TOPLEFT", L.left, L.top - 84)
+    empty:SetWidth(L.width)
+    empty:SetJustifyH("LEFT")
     empty:SetTextColor(0.3, 0.2, 0.1)
     empty:SetText("No decks yet. Use New Deck to build one.")
 

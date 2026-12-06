@@ -151,6 +151,79 @@ local function selectTab(key, arg)
     if frame and frame.Refresh then
         frame:Refresh()
     end
+    TC.Pad:Validate(window)
+    TC.Pad:RefreshHints()
+end
+
+-- The card book with a controller: LB and RB turn the tabs, LT and RT the pages, A clicks, X crafts a
+-- copy, Y disenchants one, B closes (or says no to a question). Everything clickable on the open tab is reachable.
+local function attachPad(f)
+    local Pad = TC.Pad
+    local function tabStep(dir)
+        for i, k in ipairs(order) do
+            if k == f.active and order[i + dir] then
+                Art:Play("IG_CHARACTER_INFO_TAB")
+                return selectTab(order[i + dir])
+            end
+        end
+    end
+    local function pageStep(dir)
+        local panel = f.active and panels[f.active].frame
+        if panel and panel.TurnPage then panel:TurnPage(dir) end
+    end
+    Pad:Attach(f, {
+        candidates = function()
+            local dialog = Pad.DialogFrames()
+            if dialog then return dialog end
+            local out = {}
+            local panel = f.active and panels[f.active].frame
+            if panel then Pad.Clickables(panel, out) end
+            for _, tab in ipairs(f.tabs) do out[#out + 1] = tab end
+            if f.CloseButton then out[#out + 1] = f.CloseButton end
+            return out
+        end,
+        default = function(frames)
+            for _, w in ipairs(frames) do
+                if w.id then return w end
+            end
+            return frames[1]
+        end,
+        back = function()
+            local _, dialog = Pad.DialogFrames()
+            if dialog then
+                dialog.no:Click()
+            else
+                -- Closing the book from inside a controller press made the game refuse one of its own calls
+                -- (SetPreferredGamepadInteractionMode), so the close waits for the next frame.
+                C_Timer.After(0, function() f:Hide() end)
+            end
+        end,
+        keys = {
+            PADLSHOULDER = function() if not Pad.DialogFrames() then tabStep(-1) end end,
+            PADRSHOULDER = function() if not Pad.DialogFrames() then tabStep(1) end end,
+            PADLTRIGGER = function() if not Pad.DialogFrames() then pageStep(-1) end end,
+            PADRTRIGGER = function() if not Pad.DialogFrames() then pageStep(1) end end,
+            -- The card's right-click menu is the game's own, which a controller press can't open safely:
+            -- its craft and disenchant are on X and Y instead.
+            PAD3 = function(current)
+                if current and current.id and not Pad.DialogFrames() then
+                    TC.CardWidget.CraftOne(current.id)
+                end
+            end,
+            PAD4 = function(current)
+                if current and current.id and not Pad.DialogFrames() then
+                    TC.CardWidget.DisenchantOne(current.id)
+                end
+            end,
+        },
+        hints = function()
+            local G = Pad.Glyph
+            if Pad.DialogFrames() then return ("%s Choose   %s No"):format(G("PAD1"), G("PAD2")) end
+            return ("%s Select   %s Craft   %s Disenchant   %s/%s Tabs   %s/%s Pages   %s Close"):format(G("PAD1"),
+                G("PAD3"), G("PAD4"), G("PADLSHOULDER"), G("PADRSHOULDER"), G("PADLTRIGGER"), G("PADRTRIGGER"),
+                G("PAD2"))
+        end,
+    })
 end
 
 local function build()
@@ -208,6 +281,7 @@ local function build()
     if PanelTemplates_SetNumTabs then
         PanelTemplates_SetNumTabs(f, #order)
     end
+    attachPad(f)
     return f
 end
 
@@ -233,6 +307,7 @@ function TC:RefreshWindow()
         if frame and frame.Refresh then
             frame:Refresh()
         end
+        TC.Pad:Validate(window)
     end
 end
 

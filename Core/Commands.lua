@@ -12,6 +12,7 @@ local HELP = {
     "/tc settings - all settings and commands (also Options > AddOns > Tavern Cards)",
     "/tc sound  - turn the card game's sounds on or off",
     "/tc models - turn the 3D creatures and heroes on or off",
+    "/tc pad [on|off|log] - controller support: turn it on or off, or log the buttons the game sends",
     "/tc status - card data and engine build",
     "/tc minimap - show or hide the minimap button (reports its state)",
     "/tc probe  - report which UI templates, atlases, events and APIs this client has",
@@ -24,6 +25,23 @@ local HELP = {
 
 local commands = {}
 TC.Commands, TC.CommandHelp = commands, HELP   -- the Options > AddOns page (UI/Settings.lua) uses them
+
+function commands.pad(arg)
+    local settings = TC.db.settings
+    arg = (arg or ""):lower()
+    if arg == "on" then
+        settings.gamepad = true
+    elseif arg == "off" then
+        settings.gamepad = false
+        TC.Pad:Deactivate()
+    elseif arg == "log" then
+        TC.Pad.log = not TC.Pad.log
+        TC:Print("Controller log %s: every button and stick the game sends to the card windows is printed here.",
+            TC.Pad.log and "on" or "off")
+        return
+    end
+    TC:Print("Controller support is %s. (/tc pad on, off or log)", settings.gamepad == false and "off" or "on")
+end
 
 function commands.status()
     local total, playable, ready = #TC.CardOrder, 0, 0

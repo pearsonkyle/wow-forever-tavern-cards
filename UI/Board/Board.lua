@@ -143,6 +143,7 @@ function Board:Open()
         local record = Match:Record()
         for _, line in ipairs(record and record.log or {}) do S.frame.log:AddMessage(line) end
     end
+    self:AttachPad()
     S.frame:Show()
     self:Refresh()
 end
