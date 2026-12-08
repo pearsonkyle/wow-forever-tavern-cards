@@ -322,6 +322,8 @@ function TC:CardTooltip(id, inGame)
         tip:AddLine("Basic card: everyone has 2 copies.", 0.6, 0.6, 0.6)
     else
         tip:AddLine(("Owned: %d / %d"):format(have, TC.Collection:Cap(id)), 0.6, 0.6, 0.6)
+        -- Missing copies: where this character earns them (Sources/Where.lua).
+        if have < TC.Collection:Cap(id) and TC.Where then TC.Where:AddTooltipLines(tip, id, 3) end
     end
     if TC.EngineReady and not TC.PlayableNow[id] then
         tip:AddLine("Playable in a later update.", 0.5, 0.5, 0.5)

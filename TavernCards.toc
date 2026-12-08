@@ -71,6 +71,7 @@ UI\Settings.lua
 Sources\Quests.lua
 Sources\Rewards.lua
 Sources\Backs.lua
+Sources\Where.lua
 
 Social\Chat.lua
 Social\Channel.lua

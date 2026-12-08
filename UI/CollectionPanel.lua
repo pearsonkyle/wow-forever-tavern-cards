@@ -22,7 +22,8 @@ for _, name in ipairs({ "beast", "demon", "dragon", "draenei", "elemental", "mec
     TRIBES[#TRIBES + 1] = { TRIBE_BITS[name], name == "mechanical" and "Mech" or (name:gsub("^%l", string.upper)) }
 end
 
--- What the search box matches: name, rules text, tribes, type and spell school (lower case, built once per card).
+-- What the search box matches: name, rules text, tribes, type, spell school and where the card is earned (lower
+-- case, built once per card).
 local searchCache = {}
 local function searchText(card)
     local s = searchCache[card.id]
@@ -31,7 +32,9 @@ local function searchText(card)
         for name, b in pairs(TRIBE_BITS) do
             if bit.band(card.races or 0, b) ~= 0 then tribes[#tribes + 1] = name == "mechanical" and "mech mechanical" or name end
         end
-        s = table.concat({ card.name, card.text or "", table.concat(tribes, " "), card.type or "", card.school or "" }, " "):lower()
+        -- ...and where this character earns it: quest, giver, zone, boss, dungeon ("deadmines", "westfall").
+        local where = TC.Where and TC.Where:SearchText(card.id) or ""
+        s = table.concat({ card.name, card.text or "", table.concat(tribes, " "), card.type or "", card.school or "", where }, " "):lower()
         searchCache[card.id] = s
     end
     return s

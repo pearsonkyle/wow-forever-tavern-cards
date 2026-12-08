@@ -127,6 +127,20 @@ local function contextMenu(self)
         local dis = root:CreateButton(("Disenchant a copy (+%d dust)"):format(C.DISENCHANT[card.rarity] or 0),
             function() disenchantOne(id) end)
         dis:SetEnabled(not C:IsBasic(id) and C:Count(id) > 0)
+        local w = not C:IsBasic(id) and TC.Where and TC.Where:For(id)
+        if w and #w.sources > 0 then
+            -- Every source on this character; hover one for its details, click to keep it in chat.
+            local where = root:CreateButton("Where to find")
+            for _, s in ipairs(w.sources) do
+                local entry = where:CreateButton(s.done and ("|cff808080%s (earned)|r"):format(s.label) or s.label,
+                    function() TC.Where:Print(id, s) end)
+                if entry.SetTooltip then
+                    entry:SetTooltip(function(tip) TC.Where:AddSourceLines(tip, s) end)
+                end
+            end
+            where:CreateDivider()
+            where:CreateButton("Print all in chat", function() TC.Where:Print(id) end)
+        end
         root:CreateDivider()
         root:CreateButton("Link in chat", function() TC.Chat:InsertCard(id) end)
         local show = root:CreateButton("Show off in the tavern channel", function() TC.Channel:Say(TC.Chat:CardText(id)) end)

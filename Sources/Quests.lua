@@ -79,7 +79,8 @@ local function areaName(id)
     end
 end
 
--- What we know about a quest: { name, level, zone, giver, giverZone } (fields may be nil).
+-- What we know about a quest: { name, level, zone, giver, giverZone, category } (fields may be nil). For a quest
+-- filed under a category (class quests, professions, holidays) zone and category are its name.
 function Quests:Info(questID)
     questID = tonumber(questID)
     if not questID then
@@ -92,6 +93,8 @@ function Quests:Info(questID)
         info.name = name ~= "" and name or nil
         info.level = tonumber(level)
         info.zone = areaName(zone)
+        -- A negative "zone" is a category (a class, a profession, a holiday), not a place.
+        if (tonumber(zone) or 0) < 0 then info.category = info.zone end
         info.giver = giver ~= "" and giver or nil
         info.giverZone = areaName(giverZone)
     end
@@ -170,23 +173,49 @@ function Quests:Retro()
     end
 end
 
--- The first quest that pays this card on this character, or nil (the deck import preview: "earned by ...").
-local payingQuest
-function Quests:SourceFor(cardId)
-    if not classMap then return nil end
-    if not payingQuest then
-        payingQuest = {}
+-- Every quest that pays this card on this character, lowest id first (the collection's "How to get it").
+local payingQuests
+local NONE = {}
+function Quests:SourcesFor(cardId)
+    if not classMap then return NONE end
+    if not payingQuests then
+        payingQuests = {}
         for questID, id in pairs(classMap) do
-            if not payingQuest[id] or questID < payingQuest[id] then payingQuest[id] = questID end
+            local list = payingQuests[id]
+            if not list then list = {}; payingQuests[id] = list end
+            list[#list + 1] = questID
         end
+        for _, list in pairs(payingQuests) do table.sort(list) end
     end
-    return payingQuest[cardId]
+    return payingQuests[cardId] or NONE
+end
+
+-- The first quest that pays this card on this character, or nil (the deck import preview: "earned by ...").
+function Quests:SourceFor(cardId)
+    return self:SourcesFor(cardId)[1]
+end
+
+-- How many quests pay this card on characters of the other classes: { [class] = n }, or nil.
+local elsewhere
+function Quests:Elsewhere(cardId)
+    return elsewhere and elsewhere[cardId]
 end
 
 function Quests:Init()
     local _, family = UnitClass("player")
     classMap = TC.QuestMap and TC.QuestMap[family]
-    -- Only this character's class map is needed; drop the others' memory.
+    payingQuests = nil
+    -- Other classes' maps shrink to a count per card (where an alt could earn it), then their memory goes.
+    elsewhere = {}
+    for other, m in pairs(TC.QuestMap or {}) do
+        if other ~= family then
+            for _, id in pairs(m) do
+                local e = elsewhere[id]
+                if not e then e = {}; elsewhere[id] = e end
+                e[other] = (e[other] or 0) + 1
+            end
+        end
+    end
     TC.QuestMap = nil
     buildPools(family)
 end

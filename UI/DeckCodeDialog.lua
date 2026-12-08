@@ -16,16 +16,7 @@ local ROWS = 15
 -- Where a missing card comes from on this character: the quest, boss, achievement or level that pays it, else its
 -- crafting price.
 local function sourceText(id)
-    local quest = TC.Quests and TC.Quests.SourceFor and TC.Quests:SourceFor(id)
-    if quest then
-        local info = TC.Quests:Info(quest)
-        return "Quest: " .. (info and info.name or ("#" .. quest))
-    end
-    local key = TC.Rewards and TC.Rewards.SourceFor and TC.Rewards:SourceFor(id)
-    if key then return TC.Rewards:Describe(key) end
-    local card = TC.Cards[id]
-    local price = card and TC.Collection.CRAFT[card.rarity]
-    return price and price > 0 and ("Craft for %d dust"):format(price) or nil
+    return TC.Where and TC.Where:Summary(id)
 end
 
 -- What a pasted text holds: { code, name, deck, why (an IMPORT_ERRORS key), owned, total, missingDust, rows }.
