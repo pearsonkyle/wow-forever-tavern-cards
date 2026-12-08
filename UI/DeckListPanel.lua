@@ -204,12 +204,45 @@ local function build(parent)
         bar.label = label
         preview.bars[c] = bar
     end
-    preview.list = preview:CreateFontString(nil, "OVERLAY", "GameFontBlackSmall")
-    preview.list:SetPoint("TOPLEFT", preview.back, "BOTTOMLEFT", 0, -14)
-    preview.list:SetWidth(L.width)
-    preview.list:SetJustifyH("LEFT")
-    preview.list:SetJustifyV("TOP")
-    preview.list:SetSpacing(2)
+    -- The deck's cards, a line each: hover one for the card (and how to get it, if you don't own it).
+    local MAX_LINES = 26   -- a deck has at most 30 different cards; the page fits this many and a "... more" line
+    local LINE_H = 13
+    preview.lines = {}
+    for i = 1, MAX_LINES + 1 do
+        local line = CreateFrame("Button", nil, preview)
+        line:SetSize(L.width, LINE_H)
+        line:SetPoint("TOPLEFT", preview.back, "BOTTOMLEFT", 0, -14 - (i - 1) * LINE_H)
+        line.text = line:CreateFontString(nil, "OVERLAY", "GameFontBlackSmall")
+        line.text:SetPoint("LEFT", 0, 0)
+        line.text:SetPoint("RIGHT", 0, 0)
+        line.text:SetJustifyH("LEFT")
+        line.text:SetWordWrap(false)
+        line.hl = line:CreateTexture(nil, "HIGHLIGHT")
+        line.hl:SetAllPoints()
+        line.hl:SetColorTexture(0.45, 0.3, 0.1, 0.15)
+        line:SetScript("OnEnter", function(self)
+            if not self.id then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            TC:CardTooltip(self.id)
+            if self.short and self.short > 0 then
+                GameTooltip:AddLine(("You're missing %d of the copies in this deck."):format(self.short), 1, 0.3, 0.3)
+            end
+            GameTooltip:AddLine("Shift-click: link in chat", 0.5, 0.75, 1)
+            GameTooltip:Show()
+        end)
+        line:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        line:SetScript("OnClick", function(self)
+            if self.id and IsModifiedClick and IsModifiedClick("CHATLINK") then TC.Chat:InsertCard(self.id) end
+        end)
+        preview.lines[i] = line
+    end
+    -- Shows text (or a card: { id, n }) on line i; nil hides it.
+    local function setLine(i, text, id, short)
+        local line = preview.lines[i]
+        line.id, line.short = id, short
+        line.text:SetText(text or "")
+        line:SetShown(text ~= nil)
+    end
     local function previewButton(label, x, fn)
         local b = CreateFrame("Button", nil, preview, "UIPanelButtonTemplate")
         b:SetSize(96, 24)
@@ -243,20 +276,19 @@ local function build(parent)
             local last = lines[#lines]
             if last and last.id == id then last.n = last.n + 1 else lines[#lines + 1] = { id = id, n = 1 } end
         end
-        local text = {}
-        local MAX_LINES = 26   -- a deck has at most 30 different cards; the page fits this many
+        for i = 1, MAX_LINES + 1 do setLine(i, nil) end
         for i, l in ipairs(lines) do
             if i > MAX_LINES then
-                text[#text + 1] = ("... and %d more"):format(#lines - MAX_LINES)
+                setLine(i, ("... and %d more"):format(#lines - MAX_LINES))
                 break
             end
             -- Copies you don't own: a red X and how many you have.
             local have = math.min(l.n, TC.Collection:Count(l.id))
             local missing = have < l.n and ("  |TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12|t|cffb01818%d/%d|r"):format(have, l.n) or ""
-            text[#text + 1] = ("%d  %s%s%s"):format(TC.Cards[l.id].cost, TC.Art:InkName(l.id),
-                (l.n > 1 and missing == "") and ("  x" .. l.n) or "", missing)
+            setLine(i, ("%d  %s%s%s"):format(TC.Cards[l.id].cost, TC.Art:InkName(l.id),
+                (l.n > 1 and missing == "") and ("  x" .. l.n) or "", missing), l.id, l.n - have)
         end
-        preview.list:SetText(#text > 0 and table.concat(text, "\n") or "No cards yet: click Edit to build it.")
+        if #lines == 0 then setLine(1, "No cards yet: click Edit to build it.") end
         preview.play:SetEnabled(#problems == 0)
     end
 

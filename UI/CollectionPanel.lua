@@ -103,8 +103,8 @@ local function build(parent)
         grid:SetScale(scale)
         -- Centred on the visible parchment: the page art's outer margin is wider than its spine side,
         -- and its dark top strip pushes the parchment down, so each grid shifts a little toward the
-        -- spine and down.
-        grid:SetPoint("CENTER", (i == 1 and 9 or -13) / scale, -(TC.PAGE_BAND / 2 - 8) / scale)
+        -- spine and down (about as much room above the top row as below the bottom one).
+        grid:SetPoint("CENTER", (i == 1 and 9 or -13) / scale, -(TC.PAGE_BAND / 2) / scale)
         for n = 1, PER_PAGE do
             local w = CardWidget:Create(grid)
             local col, row = (n - 1) % COLS, math.floor((n - 1) / COLS)
@@ -115,7 +115,12 @@ local function build(parent)
     end
 
     -- ---- toolbar -------------------------------------------------------------------------------
-    local search = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
+    -- Its own layer above the pages: they reach up behind it, and at the same frame level the page art would
+    -- cover the buttons' own art (and the panel's own text). It takes no mouse, so the cards stay clickable.
+    local toolbar = CreateFrame("Frame", nil, panel)
+    toolbar:SetAllPoints()
+    toolbar:SetFrameLevel(panel:GetFrameLevel() + 10)
+    local search = CreateFrame("EditBox", nil, toolbar, "SearchBoxTemplate")
     search:SetSize(170, 20)
     search:SetPoint("TOPLEFT", 58, -6)  -- clear of the window portrait
     search:SetAutoFocus(false)
@@ -127,10 +132,10 @@ local function build(parent)
 
     local filterButton
     local ok = pcall(function()
-        filterButton = CreateFrame("DropdownButton", nil, panel, "WowStyle1FilterDropdownTemplate")
+        filterButton = CreateFrame("DropdownButton", nil, toolbar, "WowStyle1FilterDropdownTemplate")
     end)
     if not ok or not filterButton then
-        filterButton = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+        filterButton = CreateFrame("DropdownButton", nil, toolbar, "WowStyle1DropdownTemplate")
     end
     filterButton:SetPoint("LEFT", search, "RIGHT", 10, 0)
     if filterButton.SetText then
@@ -198,7 +203,7 @@ local function build(parent)
     -- Mana-cost gems: 0..6 and 7+; click again to clear.
     local gems = {}
     for cost = 0, 7 do
-        local b = CreateFrame("Button", nil, panel)
+        local b = CreateFrame("Button", nil, toolbar)
         b:SetSize(22, 22)
         if cost == 0 then
             b:SetPoint("LEFT", filterButton, "RIGHT", 18, 0)
@@ -229,10 +234,10 @@ local function build(parent)
         gems[cost] = b
     end
 
-    local dust = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local dust = toolbar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     dust:SetPoint("TOPRIGHT", -14, -9)
     -- The card back gallery: every back, and how to earn the ones you don't have.
-    local backsButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local backsButton = CreateFrame("Button", nil, toolbar, "UIPanelButtonTemplate")
     backsButton:SetSize(96, 22)
     backsButton:SetPoint("RIGHT", dust, "LEFT", -12, 0)
     backsButton:SetText("Card Backs")
