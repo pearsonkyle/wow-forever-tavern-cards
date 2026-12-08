@@ -2,7 +2,8 @@
 -- Copyright (C) 2026 Kyle Pearson. Part of Tavern Cards (https://github.com/pearsonkyle/wow-forever-tavern-cards).
 --
 -- The deck list written on the book's right page while a deck is edited: name, count, mana curve,
--- the cards (click one to take it out), and Done / Auto-fill.
+-- the cards (click one to take it out; cards you don't own are marked with a red X), and Remove all / Card back /
+-- Auto-fill / Done.
 
 local TC = TavernCards_NS
 local Art = TC.Art
@@ -15,7 +16,7 @@ local INK = { 0.22, 0.14, 0.06 }
 
 function DeckSheet:Create(page, onDone)
     local sheet = CreateFrame("Frame", nil, page)
-    sheet:SetPoint("TOPLEFT", 34, -26)
+    sheet:SetPoint("TOPLEFT", 34, -(TC.PAGE_BAND + 8))   -- on the parchment, below the page art's dark top
     sheet:SetPoint("BOTTOMRIGHT", -30, 22)
 
     sheet.classIcon = sheet:CreateTexture(nil, "ARTWORK")
@@ -108,10 +109,15 @@ function DeckSheet:Create(page, onDone)
             row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-            row.name:SetPoint("RIGHT", -28, 0)
+            row.name:SetPoint("RIGHT", -50, 0)
             row.name:SetJustifyH("LEFT")
             row.n = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             row.n:SetPoint("RIGHT", -6, 0)
+            -- Copies you don't own: a red X beside the count.
+            row.missing = row:CreateTexture(nil, "OVERLAY")
+            row.missing:SetSize(14, 14)
+            row.missing:SetPoint("RIGHT", row.n, "LEFT", -3, 0)
+            row.missing:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
             row.hl = row:CreateTexture(nil, "HIGHLIGHT")
             row.hl:SetAllPoints()
             row.hl:SetColorTexture(1, 1, 1, 0.12)
@@ -119,6 +125,9 @@ function DeckSheet:Create(page, onDone)
             row:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 TC:CardTooltip(self.id)
+                if self.short and self.short > 0 then
+                    GameTooltip:AddLine(("You're missing %d of the copies in this deck."):format(self.short), 1, 0.3, 0.3)
+                end
                 GameTooltip:AddLine("Click to remove one copy.", 0.5, 0.75, 1)
                 GameTooltip:Show()
             end)
@@ -134,18 +143,29 @@ function DeckSheet:Create(page, onDone)
         local card = TC.Cards[data.id]
         row.id = data.id
         local r, g, b = Art:RarityColor(card.rarity)
-        row:SetBackdropColor(r * 0.25, g * 0.25, b * 0.25, 0.85)
+        local have = math.min(data.n, TC.Collection:Count(data.id))
+        row.short = data.n - have
         row.cost:SetText(card.cost)
         row.icon:SetTexture(Art:Icon(data.id))
         row.name:SetText(card.name)
         row.name:SetTextColor(r, g, b)
-        row.n:SetText(card.rarity == "LEGENDARY" and "|cffff8000*|r" or (data.n > 1 and data.n or ""))
+        row.missing:SetShown(row.short > 0)
+        if row.short > 0 then
+            -- Not owned: a red row, and how many of the deck's copies you have ("0/2").
+            row:SetBackdropColor(0.45, 0.06, 0.05, 0.9)
+            row.n:SetText(("|cffff5040%d/%d|r"):format(have, data.n))
+        else
+            row:SetBackdropColor(r * 0.25, g * 0.25, b * 0.25, 0.85)
+            row.n:SetText(card.rarity == "LEGENDARY" and "|cffff8000*|r" or (data.n > 1 and data.n or ""))
+        end
     end)
     ScrollUtil.InitScrollBoxListWithScrollBar(box, scrollBar, view)
     sheet.box = box
 
+    -- Four buttons across the page: Remove all (away from Done), Card back, Auto-fill, Done.
+    local BTN_W, BTN_GAP = 86, 6
     local done = CreateFrame("Button", nil, sheet, "UIPanelButtonTemplate")
-    done:SetSize(96, 24)
+    done:SetSize(BTN_W, 24)
     done:SetPoint("BOTTOMRIGHT", 0, 0)
     done:SetText(DONE or "Done")
     done:SetScript("OnClick", function()
@@ -153,14 +173,34 @@ function DeckSheet:Create(page, onDone)
         onDone()
     end)
     local fill = CreateFrame("Button", nil, sheet, "UIPanelButtonTemplate")
-    fill:SetSize(96, 24)
-    fill:SetPoint("RIGHT", done, "LEFT", -8, 0)
+    fill:SetSize(BTN_W, 24)
+    fill:SetPoint("RIGHT", done, "LEFT", -BTN_GAP, 0)
     fill:SetText("Auto-fill")
     local backButton = CreateFrame("Button", nil, sheet, "UIPanelButtonTemplate")
-    backButton:SetSize(96, 24)
-    backButton:SetPoint("RIGHT", fill, "LEFT", -8, 0)
+    backButton:SetSize(BTN_W, 24)
+    backButton:SetPoint("RIGHT", fill, "LEFT", -BTN_GAP, 0)
     backButton:SetText("Card back")
     backButton:SetScript("OnClick", chooseBack)
+    local clear = CreateFrame("Button", nil, sheet, "UIPanelButtonTemplate")
+    clear:SetSize(BTN_W, 24)
+    clear:SetPoint("RIGHT", backButton, "LEFT", -BTN_GAP, 0)
+    clear:SetText("Remove all")
+    clear:SetScript("OnClick", function()
+        if not sheet.deck or Decks:Count(sheet.deck) == 0 then return end
+        TC:Confirm(("Remove all %d cards from %s?"):format(Decks:Count(sheet.deck), sheet.deck.name), function()
+            sheet:Clear()
+        end)
+    end)
+    sheet.clearButton = clear
+
+    -- Empties the deck (name, class and card back stay).
+    function sheet:Clear()
+        if not self.deck then return end
+        wipe(self.deck.cards)
+        Art:Play("IG_MAINMENU_OPTION_CHECKBOX_OFF")
+        self:Refresh()
+        if self.onChange then self.onChange() end
+    end
     fill:SetScript("OnClick", function()
         if not sheet.deck then return end
         local before = Decks:Count(sheet.deck)
@@ -197,6 +237,7 @@ function DeckSheet:Create(page, onDone)
         local deck = self.deck
         if not deck then return end
         local n = Decks:Count(deck)
+        self.clearButton:SetEnabled(n > 0)
         self.count:SetText(("%d / %d"):format(n, Decks.SIZE))
         self.count:SetTextColor(n == Decks.SIZE and 0.1 or 0.55, n == Decks.SIZE and 0.45 or 0.08, 0.05)
         local curve, top = Decks:Curve(deck), 1

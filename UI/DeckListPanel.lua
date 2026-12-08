@@ -244,12 +244,17 @@ local function build(parent)
             if last and last.id == id then last.n = last.n + 1 else lines[#lines + 1] = { id = id, n = 1 } end
         end
         local text = {}
+        local MAX_LINES = 26   -- a deck has at most 30 different cards; the page fits this many
         for i, l in ipairs(lines) do
-            if i > 16 then
-                text[#text + 1] = ("... and %d more"):format(#lines - 16)
+            if i > MAX_LINES then
+                text[#text + 1] = ("... and %d more"):format(#lines - MAX_LINES)
                 break
             end
-            text[#text + 1] = ("%d  %s%s"):format(TC.Cards[l.id].cost, TC.Art:InkName(l.id), l.n > 1 and ("  x" .. l.n) or "")
+            -- Copies you don't own: a red X and how many you have.
+            local have = math.min(l.n, TC.Collection:Count(l.id))
+            local missing = have < l.n and ("  |TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12|t|cffb01818%d/%d|r"):format(have, l.n) or ""
+            text[#text + 1] = ("%d  %s%s%s"):format(TC.Cards[l.id].cost, TC.Art:InkName(l.id),
+                (l.n > 1 and missing == "") and ("  x" .. l.n) or "", missing)
         end
         preview.list:SetText(#text > 0 and table.concat(text, "\n") or "No cards yet: click Edit to build it.")
         preview.play:SetEnabled(#problems == 0)

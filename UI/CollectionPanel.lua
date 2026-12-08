@@ -72,11 +72,14 @@ local function build(parent)
 
     -- ---- pages ---------------------------------------------------------------------------------
     local pageW, pageH = TC:PageSize()
+    -- The pages reach up behind the toolbar (it sits on the page art's dark top strip, as on the Decks tab), so
+    -- the parchment below is taller; the footer stays where it was.
+    local bookH = pageH + TOOLBAR_H + 2
     local pages = {}
     for i, atlasName in ipairs({ "spellbook-Page-Left-C60", "spellbook-Page-Right-C60" }) do
         local p = CreateFrame("Frame", nil, panel)
-        p:SetSize(pageW, pageH)
-        p:SetPoint("TOPLEFT", 2 + (i - 1) * pageW, -TOOLBAR_H - 4)
+        p:SetSize(pageW, bookH)
+        p:SetPoint("TOPLEFT", 2 + (i - 1) * pageW, -2)
         p.bg = p:CreateTexture(nil, "BACKGROUND")
         p.bg:SetAllPoints()
         if TC.Compat:HasAtlas(atlasName) then
@@ -91,7 +94,7 @@ local function build(parent)
     local gridW = COLS * CardWidget.WIDTH + (COLS - 1) * GAP_X
     local gridH = ROWS * CardWidget.HEIGHT + (ROWS - 1) * GAP_Y
     -- Room on all sides: the page art's parchment is narrower than the page frame at the top and bottom.
-    local scale = math.min(1.3, (pageW - 64) / gridW, (pageH - 72) / gridH)
+    local scale = math.min(1.3, (pageW - 64) / gridW, (bookH - TC.PAGE_BAND - 26) / gridH)
     local widgets, grids = {}, {}
     for i, p in ipairs(pages) do
         local grid = CreateFrame("Frame", nil, p)
@@ -99,9 +102,9 @@ local function build(parent)
         grid:SetSize(gridW, gridH)
         grid:SetScale(scale)
         -- Centred on the visible parchment: the page art's outer margin is wider than its spine side,
-        -- and its top edge sits lower than the frame's, so each grid shifts a little toward the spine
-        -- and down.
-        grid:SetPoint("CENTER", (i == 1 and 9 or -13) / scale, -14 / scale)
+        -- and its dark top strip pushes the parchment down, so each grid shifts a little toward the
+        -- spine and down.
+        grid:SetPoint("CENTER", (i == 1 and 9 or -13) / scale, -(TC.PAGE_BAND / 2 - 8) / scale)
         for n = 1, PER_PAGE do
             local w = CardWidget:Create(grid)
             local col, row = (n - 1) % COLS, math.floor((n - 1) / COLS)
