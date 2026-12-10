@@ -23,6 +23,8 @@ your friends without leaving the game.
 - **Earn cards** from quests, first boss kills, achievements and level milestones. Harder deeds pay rarer
   cards; raid bosses pay legendaries.
 - **Already played a lot?** Past quests, achievements and boss kills pay out on your first login.
+- **Find a card**: hover one you're missing to see which quest, boss, achievement or level pays it, with the
+  zone and quest giver. Right-click → **Where to find** lists them all; search a zone or dungeon name.
 - **Build decks** of 30 cards: one class plus Neutral. Craft missing cards with dust.
 - **Play** the house at four difficulties, or **duel a friend** (`/tc duel Name`).
 - **Share** decks as a chat link or code. Importing one shows what you own and where to earn the rest.
