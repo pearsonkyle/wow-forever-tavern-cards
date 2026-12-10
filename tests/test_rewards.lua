@@ -31,6 +31,7 @@ local function setup(TC, opts)
     LOCALIZED_CLASS_NAMES_MALE = nil
     dofile("Sources/Quests.lua")
     dofile("Sources/Rewards.lua")
+    dofile("Sources/Where.lua")
     TC.Quests:Init()
     TC.Rewards:Init()
     return TC.Rewards

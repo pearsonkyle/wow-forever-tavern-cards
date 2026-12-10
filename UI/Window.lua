@@ -10,6 +10,9 @@ local TC = TavernCards_NS
 local Art = TC.Art
 
 local PAGE_HEIGHT = 580
+-- The spellbook page art has a dark strip across its top before the parchment starts: panels put their toolbars
+-- on it and their content below it.
+TC.PAGE_BAND = 48
 local TOOLBAR = 64   -- title bar + toolbar above the pages
 local FOOTER = 42    -- paging + progress under the pages
 

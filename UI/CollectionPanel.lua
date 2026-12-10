@@ -22,7 +22,8 @@ for _, name in ipairs({ "beast", "demon", "dragon", "draenei", "elemental", "mec
     TRIBES[#TRIBES + 1] = { TRIBE_BITS[name], name == "mechanical" and "Mech" or (name:gsub("^%l", string.upper)) }
 end
 
--- What the search box matches: name, rules text, tribes, type and spell school (lower case, built once per card).
+-- What the search box matches: name, rules text, tribes, type, spell school and where the card is earned (lower
+-- case, built once per card).
 local searchCache = {}
 local function searchText(card)
     local s = searchCache[card.id]
@@ -31,7 +32,9 @@ local function searchText(card)
         for name, b in pairs(TRIBE_BITS) do
             if bit.band(card.races or 0, b) ~= 0 then tribes[#tribes + 1] = name == "mechanical" and "mech mechanical" or name end
         end
-        s = table.concat({ card.name, card.text or "", table.concat(tribes, " "), card.type or "", card.school or "" }, " "):lower()
+        -- ...and where this character earns it: quest, giver, zone, boss, dungeon ("deadmines", "westfall").
+        local where = TC.Where and TC.Where:SearchText(card.id) or ""
+        s = table.concat({ card.name, card.text or "", table.concat(tribes, " "), card.type or "", card.school or "", where }, " "):lower()
         searchCache[card.id] = s
     end
     return s
@@ -69,11 +72,14 @@ local function build(parent)
 
     -- ---- pages ---------------------------------------------------------------------------------
     local pageW, pageH = TC:PageSize()
+    -- The pages reach up behind the toolbar (it sits on the page art's dark top strip, as on the Decks tab), so
+    -- the parchment below is taller; the footer stays where it was.
+    local bookH = pageH + TOOLBAR_H + 2
     local pages = {}
     for i, atlasName in ipairs({ "spellbook-Page-Left-C60", "spellbook-Page-Right-C60" }) do
         local p = CreateFrame("Frame", nil, panel)
-        p:SetSize(pageW, pageH)
-        p:SetPoint("TOPLEFT", 2 + (i - 1) * pageW, -TOOLBAR_H - 4)
+        p:SetSize(pageW, bookH)
+        p:SetPoint("TOPLEFT", 2 + (i - 1) * pageW, -2)
         p.bg = p:CreateTexture(nil, "BACKGROUND")
         p.bg:SetAllPoints()
         if TC.Compat:HasAtlas(atlasName) then
@@ -88,7 +94,7 @@ local function build(parent)
     local gridW = COLS * CardWidget.WIDTH + (COLS - 1) * GAP_X
     local gridH = ROWS * CardWidget.HEIGHT + (ROWS - 1) * GAP_Y
     -- Room on all sides: the page art's parchment is narrower than the page frame at the top and bottom.
-    local scale = math.min(1.3, (pageW - 64) / gridW, (pageH - 72) / gridH)
+    local scale = math.min(1.3, (pageW - 64) / gridW, (bookH - TC.PAGE_BAND - 26) / gridH)
     local widgets, grids = {}, {}
     for i, p in ipairs(pages) do
         local grid = CreateFrame("Frame", nil, p)
@@ -96,9 +102,9 @@ local function build(parent)
         grid:SetSize(gridW, gridH)
         grid:SetScale(scale)
         -- Centred on the visible parchment: the page art's outer margin is wider than its spine side,
-        -- and its top edge sits lower than the frame's, so each grid shifts a little toward the spine
-        -- and down.
-        grid:SetPoint("CENTER", (i == 1 and 9 or -13) / scale, -14 / scale)
+        -- and its dark top strip pushes the parchment down, so each grid shifts a little toward the
+        -- spine and down (about as much room above the top row as below the bottom one).
+        grid:SetPoint("CENTER", (i == 1 and 9 or -13) / scale, -(TC.PAGE_BAND / 2) / scale)
         for n = 1, PER_PAGE do
             local w = CardWidget:Create(grid)
             local col, row = (n - 1) % COLS, math.floor((n - 1) / COLS)
@@ -109,7 +115,12 @@ local function build(parent)
     end
 
     -- ---- toolbar -------------------------------------------------------------------------------
-    local search = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
+    -- Its own layer above the pages: they reach up behind it, and at the same frame level the page art would
+    -- cover the buttons' own art (and the panel's own text). It takes no mouse, so the cards stay clickable.
+    local toolbar = CreateFrame("Frame", nil, panel)
+    toolbar:SetAllPoints()
+    toolbar:SetFrameLevel(panel:GetFrameLevel() + 10)
+    local search = CreateFrame("EditBox", nil, toolbar, "SearchBoxTemplate")
     search:SetSize(170, 20)
     search:SetPoint("TOPLEFT", 58, -6)  -- clear of the window portrait
     search:SetAutoFocus(false)
@@ -121,10 +132,10 @@ local function build(parent)
 
     local filterButton
     local ok = pcall(function()
-        filterButton = CreateFrame("DropdownButton", nil, panel, "WowStyle1FilterDropdownTemplate")
+        filterButton = CreateFrame("DropdownButton", nil, toolbar, "WowStyle1FilterDropdownTemplate")
     end)
     if not ok or not filterButton then
-        filterButton = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+        filterButton = CreateFrame("DropdownButton", nil, toolbar, "WowStyle1DropdownTemplate")
     end
     filterButton:SetPoint("LEFT", search, "RIGHT", 10, 0)
     if filterButton.SetText then
@@ -192,7 +203,7 @@ local function build(parent)
     -- Mana-cost gems: 0..6 and 7+; click again to clear.
     local gems = {}
     for cost = 0, 7 do
-        local b = CreateFrame("Button", nil, panel)
+        local b = CreateFrame("Button", nil, toolbar)
         b:SetSize(22, 22)
         if cost == 0 then
             b:SetPoint("LEFT", filterButton, "RIGHT", 18, 0)
@@ -223,10 +234,10 @@ local function build(parent)
         gems[cost] = b
     end
 
-    local dust = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local dust = toolbar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     dust:SetPoint("TOPRIGHT", -14, -9)
     -- The card back gallery: every back, and how to earn the ones you don't have.
-    local backsButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local backsButton = CreateFrame("Button", nil, toolbar, "UIPanelButtonTemplate")
     backsButton:SetSize(96, 22)
     backsButton:SetPoint("RIGHT", dust, "LEFT", -12, 0)
     backsButton:SetText("Card Backs")

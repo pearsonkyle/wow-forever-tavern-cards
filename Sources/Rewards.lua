@@ -270,27 +270,74 @@ function Rewards:CatchUp()
     end
 end
 
+-- How many bosses, achievements and levels pay this card on characters of the other classes:
+-- { [class] = { b = n, a = n, l = n } }, or nil.
+local payingSources
+local elsewhere
+function Rewards:Elsewhere(cardId)
+    return elsewhere and elsewhere[cardId]
+end
+
 function Rewards:Init()
     local _, family = UnitClass("player")
     map = TC.RewardMap and TC.RewardMap[family]
-    TC.RewardMap = nil   -- only this character's class is needed
-end
-
--- What the ledger and toasts know about a source key ("b:663"): a tooltip line.
--- The source key ("b:612", "a:46", "lvl:20") of a boss, achievement or level that pays this card on this character.
-local payingSource
-function Rewards:SourceFor(cardId)
-    if not map then return nil end
-    if not payingSource then
-        payingSource = {}
-        for kind, list in pairs(map) do
-            for id, card in pairs(list) do
-                local key = (kind == "l" and "lvl" or kind) .. ":" .. id   -- levels pay as "lvl:N" (PayLevels)
-                if not payingSource[card] or key < payingSource[card] then payingSource[card] = key end
+    payingSources = nil
+    elsewhere = {}
+    for other, m in pairs(TC.RewardMap or {}) do
+        if other ~= family then
+            for kind, list in pairs(m) do
+                for _, id in pairs(list) do
+                    local e = elsewhere[id]
+                    if not e then e = {}; elsewhere[id] = e end
+                    local c = e[other]
+                    if not c then c = {}; e[other] = c end
+                    c[kind] = (c[kind] or 0) + 1
+                end
             end
         end
     end
-    return payingSource[cardId]
+    TC.RewardMap = nil   -- only this character's class is needed
+end
+
+-- Every source key ("b:612", "a:46", "lvl:20") of a boss, achievement or level that pays this card on this
+-- character, sorted.
+local NONE = {}
+function Rewards:SourcesFor(cardId)
+    if not map then return NONE end
+    if not payingSources then
+        payingSources = {}
+        for kind, list in pairs(map) do
+            for id, card in pairs(list) do
+                local key = (kind == "l" and "lvl" or kind) .. ":" .. id   -- levels pay as "lvl:N" (PayLevels)
+                local keys = payingSources[card]
+                if not keys then keys = {}; payingSources[card] = keys end
+                keys[#keys + 1] = key
+            end
+        end
+        for _, keys in pairs(payingSources) do table.sort(keys) end
+    end
+    return payingSources[cardId] or NONE
+end
+
+-- The first of them, or nil (the deck import preview).
+function Rewards:SourceFor(cardId)
+    return self:SourcesFor(cardId)[1]
+end
+
+-- What a source key is: { kind = "boss"|"achievement"|"level", id, name, where, raid }, or nil.
+function Rewards:Info(key)
+    local kind, id = (key or ""):match("^(%a+):(%d+)$")
+    id = tonumber(id)
+    if not id then return nil end
+    if kind == "b" then
+        local name, where, raid = strsplit("\t", TC.BossInfo and TC.BossInfo[id] or "")
+        return { kind = "boss", id = id, name = name ~= "" and name or ("Boss #" .. id),
+            where = where ~= "" and where or nil, raid = raid == "1" }
+    elseif kind == "a" then
+        return { kind = "achievement", id = id, name = TC.AchievementInfo and TC.AchievementInfo[id] or ("#" .. id) }
+    elseif kind == "lvl" then
+        return { kind = "level", id = id, name = "Level " .. id }
+    end
 end
 
 function Rewards:Describe(key)

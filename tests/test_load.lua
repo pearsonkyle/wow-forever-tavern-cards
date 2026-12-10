@@ -212,4 +212,57 @@ T.whole_addon_loads_and_runs = function()
     assert(#(TavernCardsDB.errors or {}) == 0, "errors recorded: " .. tostring(TavernCardsDB.errors and TavernCardsDB.errors[1] and TavernCardsDB.errors[1].err))
 end
 
+-- A card's right-click menu lists where to find it, and its tooltip says how to get it (Sources/Where.lua).
+T.card_menu_and_tooltip_say_where_to_find = function()
+    local tick = setup()
+    local TC = loadAll()
+    _G.TavernCardsDB, _G.TavernCardsCharDB = nil, nil
+    fire("ADDON_LOADED", "TavernCards")
+    fire("PLAYER_LOGIN")
+    fire("PLAYER_ENTERING_WORLD", true, false)
+    for _ = 1, 40 do tick(1) end
+
+    local root
+    local function node(label)
+        local n = { label = label, kids = {} }
+        function n:CreateButton(text, fn)
+            local c = node(text)
+            c.fn = fn
+            self.kids[#self.kids + 1] = c
+            return c
+        end
+        function n:CreateTitle() end
+        function n:CreateDivider() end
+        function n:SetEnabled() end
+        function n:SetTooltip(f) self.tip = f end
+        return n
+    end
+    MenuUtil.CreateContextMenu = function(owner, gen) root = node("root"); gen(owner, root) end
+
+    local card = TC.Quests:CardFor(7)   -- Kobold Camp Cleanup, on a Mage
+    assert(card and #TC.Where:For(card).sources > 0, "quest 7 pays a Mage card")
+    local w = TC.CardWidget:Create(UIParent)
+    w:SetCard(card)
+    w:GetScript("OnEnter")(w)
+    w:GetScript("OnClick")(w, "RightButton")
+    assert(root, "the menu opened")
+    local where
+    for _, kid in ipairs(root.kids) do if kid.label == "Where to find" then where = kid end end
+    assert(where and #where.kids > 0, "a Where to find submenu")
+    local quest
+    for _, kid in ipairs(where.kids) do if kid.label:find("Kobold Camp Cleanup", 1, true) then quest = kid end end
+    assert(quest and quest.tip and quest.fn, "the quest is listed, with a tooltip and a click")
+    quest.tip(GameTooltip)
+    quest.fn()
+    where.kids[#where.kids].fn()   -- print all
+
+    -- A basic card has nowhere to find it.
+    root = nil
+    w:SetCard("CS2_029")
+    w:GetScript("OnClick")(w, "RightButton")
+    for _, kid in ipairs(root and root.kids or {}) do assert(kid.label ~= "Where to find", "not for a basic card") end
+    setmetatable(_G, nil)
+    assert(#(TavernCardsDB.errors or {}) == 0, "errors recorded: " .. tostring(TavernCardsDB.errors and TavernCardsDB.errors[1] and TavernCardsDB.errors[1].err))
+end
+
 return T

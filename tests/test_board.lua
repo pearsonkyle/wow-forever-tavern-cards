@@ -86,6 +86,7 @@ local function setup(TC)
     TC.Confirm = function(_, _, yes) yes() end
     TC.CardTooltip = function() end
     TC.PageSize = function() return 400, 470 end
+    TC.PAGE_BAND = 48
     TC.BookPages = function() return {} end
     TC.BookLayout = function() return { top = -72, left = 46, right = 436, width = 316 } end
     TC.ShowWindow = function() end
@@ -506,6 +507,60 @@ T.confirm_and_prompt_dialogs = function(TC)
     assert(got == "TCD1.MAGE.AAAA", "the prompt hands back what was typed")
     TC:Prompt("Your deck code:", "TCD1.X")   -- copy only: a Close button
     assert(rawget(p.yes, "_shown") == false, "copy only: no accept button")
+end
+
+-- The deck editor's list: cards you don't own are marked (a red X, "have/need"), and Remove all empties the deck.
+T.deck_sheet_marks_unowned_and_removes_all = function(TC)
+    setup(TC)
+    local init, provider
+    CreateScrollBoxListLinearView = function()
+        return { SetElementExtent = function() end, SetElementInitializer = function(_, _, fn) init = fn end }
+    end
+    ScrollUtil = { InitScrollBoxListWithScrollBar = function() end }
+    CreateDataProvider = function()
+        provider = { items = {} }
+        function provider:Insert(x) self.items[#self.items + 1] = x end
+        return provider
+    end
+    CLASS_ICON_TCOORDS = nil
+    strtrim = function(x) return x end
+    dofile("UI/DeckSheet.lua")
+    local sheet = TC.DeckSheet:Create(mock(), function() end)
+    -- A basic card (always owned) and a common you don't have.
+    local basic, common
+    for _, id in ipairs(TC.CardOrder) do
+        local c = TC.Cards[id]
+        if TC.Decks:AllowsCard({ class = "MAGE" }, id) then
+            if not basic and c.rarity == "FREE" then basic = id end
+            if not common and c.rarity == "COMMON" then common = id end
+        end
+    end
+    local deck = { name = "Test", class = "MAGE", cards = { [basic] = 2, [common] = 2 } }
+    sheet:SetDeck(deck)
+    local rows = {}
+    for _, data in ipairs(provider.items) do
+        local row = mock()
+        init(row, data)
+        rows[data.id] = row
+    end
+    assert(rows[basic].short == 0 and rawget(rows[basic].missing, "_shown") == false, "an owned card: no mark")
+    assert(rows[common].short == 2 and rawget(rows[common].missing, "_shown") ~= false, "both copies missing: marked")
+    TC.Collection:Grant("test:1", common, "test", true)
+    init(rows[common], { id = common, n = 2 })
+    assert(rows[common].short == 1, "one of two owned: still one short")
+    click(sheet.clearButton)   -- TC.Confirm says yes in this mock
+    assert(TC.Decks:Count(deck) == 0 and deck.name == "Test" and deck.class == "MAGE", "emptied; name and class stay")
+    -- The question still open while the player edits another deck: Yes must not empty that one.
+    deck.cards[basic] = 2
+    local pending
+    local confirm = TC.Confirm
+    TC.Confirm = function(_, _, yes) pending = yes end
+    click(sheet.clearButton)
+    local other = { name = "Other", class = "MAGE", cards = { [basic] = 1 } }
+    sheet:SetDeck(other)
+    pending()
+    TC.Confirm = confirm
+    assert(TC.Decks:Count(other) == 1 and TC.Decks:Count(deck) == 2, "only the deck the question named")
 end
 
 return T
