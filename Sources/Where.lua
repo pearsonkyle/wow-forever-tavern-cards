@@ -44,26 +44,49 @@ local function questPlace(info)
     return where, detail
 end
 
-local function questSource(questID)
+-- The crests beside a one-faction quest, and the faction numbers Data/QuestFaction.lua uses.
+local FACTIONS = { Alliance = 1, Horde = 2 }
+local FACTION_NAME = { "Alliance", "Horde" }
+local CREST = { "|TInterface\\FriendsFrame\\PlusManz-Alliance:14:14|t ", "|TInterface\\FriendsFrame\\PlusManz-Horde:14:14|t " }
+Where.CREST = CREST
+
+local function playerFaction()
+    return FACTIONS[UnitFactionGroup and UnitFactionGroup("player") or ""]
+end
+
+-- One quest as a source, or nil (and the faction that can take it) when no copy of it is for this character's faction.
+-- Forever gives some quests from several places (one per starting zone or faction), all paying as this one: the copy
+-- this faction can take leads, and each other giver it can use is an "or".
+local function questSource(questID, mine)
+    local usable = {}
+    for _, q in ipairs({ questID, unpack(TC.Quests.Copies and TC.Quests:Copies(questID) or {}) }) do
+        local f = TC.Quests.Faction and TC.Quests:Faction(q)
+        if not (f and mine and f ~= mine) then usable[#usable + 1] = { id = q, faction = f } end
+    end
+    if #usable == 0 then
+        return nil, TC.Quests.Faction and TC.Quests:Faction(questID)
+    end
     local info = TC.Quests:Info(questID)
-    local where, detail = questPlace(info)
+    local lead = usable[1]
+    local where, detail = questPlace(lead.id == questID and info or TC.Quests:Info(lead.id))
     local label = "Quest: " .. info.name
     local tags = {}
     if info.level and info.level > 0 then tags[#tags + 1] = "level " .. info.level end
     if info.category then tags[#tags + 1] = info.category .. " quest" end
     if #tags > 0 then label = ("%s  (%s)"):format(label, table.concat(tags, ", ")) end
+    if lead.faction then label = CREST[lead.faction] .. label end
     local s = { kind = "quest", key = "q:" .. questID, questID = questID, name = info.name, label = label,
-        short = "Quest: " .. info.name, detail = detail, level = info.level, zone = where, giver = info.giver,
-        category = info.category }
-    -- Forever gives some quests from several places (one per starting zone or faction), all paying as this one:
-    -- each other giver is an "or" (the Horde druid's copy is in Thunder Bluff, not Darnassus).
+        short = "Quest: " .. info.name, detail = detail, level = info.level, zone = where,
+        giver = (lead.id == questID and info or TC.Quests:Info(lead.id)).giver, category = info.category,
+        faction = lead.faction }
     local seen = { [detail or ""] = true }
-    for _, copy in ipairs(TC.Quests.Copies and TC.Quests:Copies(questID) or {}) do
-        local cw, cd = questPlace(TC.Quests:Info(copy))
+    for i = 2, #usable do
+        local copy = TC.Quests:Info(usable[i].id)
+        local cw, cd = questPlace(copy)
         if cd and not seen[cd] then
             seen[cd] = true
             s.more = s.more or {}
-            s.more[#s.more + 1] = { zone = cw, giver = TC.Quests:Info(copy).giver, detail = cd }
+            s.more[#s.more + 1] = { zone = cw, giver = copy.giver, detail = cd }
         end
     end
     return s
@@ -101,8 +124,16 @@ function Where:For(id)
     local out = { id = id, basic = C:IsBasic(id), sources = {}, open = {}, craft = C.CRAFT[card.rarity] or 0 }
     if out.basic then return out end
 
+    -- Quests only the other faction can take aren't listed; they're counted, for "Horde quests only".
+    local mine = playerFaction()
     for _, questID in ipairs(TC.Quests and TC.Quests:SourcesFor(id) or {}) do
-        out.sources[#out.sources + 1] = questSource(questID)
+        local s, theirs = questSource(questID, mine)
+        if s then
+            out.sources[#out.sources + 1] = s
+        elseif theirs then
+            out.otherFaction = out.otherFaction or { faction = theirs, quests = 0 }
+            out.otherFaction.quests = out.otherFaction.quests + 1
+        end
     end
     for _, key in ipairs(TC.Rewards and TC.Rewards:SourcesFor(id) or {}) do
         out.sources[#out.sources + 1] = rewardSource(key)
@@ -176,6 +207,11 @@ local function elsewhereText(list)
 end
 Where.ElsewhereText = elsewhereText
 
+-- "Only from Horde quests (3)": every quest that pays the card here is the other faction's.
+local function otherFactionText(o)
+    return ("%sOnly from %s quests (%d)"):format(CREST[o.faction], FACTION_NAME[o.faction], o.quests)
+end
+
 local function heroText(hero)
     return ("Turns up as a reward once %s decks unlock (any character reaching level %d)"):format(className(hero.class), hero.level)
 end
@@ -212,6 +248,9 @@ function Where:AddTooltipLines(tip, id, max)
     if #w.sources > 0 and #w.open == 0 then
         tip:AddLine("  Already earned on this character", unpack(DIM))
     end
+    if w.otherFaction and #w.sources == 0 then
+        tip:AddLine("  " .. otherFactionText(w.otherFaction), unpack(GREY))
+    end
     if w.elsewhere then
         local r, g, b = 0.8, 0.8, 0.8
         if #w.elsewhere == 1 then r, g, b = classColor(w.elsewhere[1].class) end
@@ -237,6 +276,7 @@ function Where:Summary(id)
         -- Its sources here have all paid already: crafting is what's left.
         return w.craft > 0 and ("Already earned here; craft for %d dust"):format(w.craft) or "Already earned on this character"
     end
+    if w.otherFaction then return otherFactionText(w.otherFaction) end
     if w.elsewhere then return elsewhereText(w.elsewhere) end
     if w.craft > 0 then return ("Craft for %d dust"):format(w.craft) end
 end

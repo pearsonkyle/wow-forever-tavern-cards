@@ -26,6 +26,7 @@ local function setup(TC, opts)
     TC.Collection:Subscribe(function() end)
     UnitClass = function() return "Warrior", "WARRIOR" end
     UnitLevel = function() return opts.level or 10 end
+    UnitFactionGroup = function() return opts.faction end
     C_Map = { GetAreaInfo = function(id) return "Area " .. id end }
     C_QuestLog = nil
     LOCALIZED_CLASS_NAMES_MALE = { MAGE = "Mage", WARRIOR = "Warrior", PRIEST = "Priest", DEATHKNIGHT = "Death Knight" }
@@ -192,6 +193,70 @@ T.summary_offers_crafting_once_every_source_paid = function(TC)
     local card = QUESTS.WARRIOR[7]
     for _, s in ipairs(W:For(card).sources) do TC.char.granted[s.key] = { c = card } end
     assert(W:Summary(card):find("^Already earned here"), W:Summary(card))
+end
+
+-- The sources of a card that are quest questID, if listed.
+local function questSourceOf(W, card, questID)
+    for _, s in ipairs(W:For(card).sources) do if s.questID == questID then return s end end
+end
+
+T.other_factions_quests_are_left_out = function(TC)
+    local W = setup(TC, { faction = "Alliance" })
+    local card = QUESTS.WARRIOR[7]
+    assert(TC.Quests:Faction(7) == 1, "Kobold Camp Cleanup is Alliance only")
+    local s = questSourceOf(W, card, 7)
+    assert(s and s.label:find(W.CREST[1], 1, true) == 1, "listed for the Alliance, with its crest")
+    W = setup(TC, { faction = "Horde" })
+    assert(not questSourceOf(W, card, 7), "not listed for the Horde")
+    assert(not W:SearchText(card):find("kobold camp cleanup", 1, true), "nor found by search")
+end
+
+T.a_copied_quest_leads_with_this_factions_giver = function(TC)
+    -- A Warrior quest whose copies belong to the other faction (Forever's per-starting-zone copies).
+    TC.RewardMap, TC.QuestMap = REWARDS, QUESTS
+    local W = setup(TC, { faction = "Horde" })
+    local quest, copy
+    for canon in pairs(QUESTS.WARRIOR) do
+        if TC.Quests:Faction(canon) == 1 then
+            for _, c in ipairs(TC.Quests:Copies(canon)) do
+                if TC.Quests:Faction(c) == 2 and TC.Quests:Info(c).giver and (not quest or canon < quest) then
+                    quest, copy = canon, c
+                end
+            end
+        end
+    end
+    assert(quest, "an Alliance quest with a Horde copy")
+    local s = questSourceOf(W, QUESTS.WARRIOR[quest], quest)
+    assert(s, "listed through its Horde copy")
+    assert(s.giver == TC.Quests:Info(copy).giver and s.faction == 2, tostring(s.giver))
+    for _, m in ipairs(s.more or {}) do
+        assert(m.giver ~= TC.Quests:Info(quest).giver, "the Alliance giver isn't an option")
+    end
+end
+
+T.a_card_only_the_other_faction_earns_says_so = function(TC)
+    local W = setup(TC, { faction = "Horde" })
+    -- A Warrior card paid only by Alliance-only quests with no Horde copy, and nothing else.
+    local rewards = {}
+    for _, list in pairs(REWARDS.WARRIOR) do for _, id in pairs(list) do rewards[id] = true end end
+    local quests = {}
+    for q, id in pairs(QUESTS.WARRIOR) do quests[id] = quests[id] or {}; table.insert(quests[id], q) end
+    local card
+    for id, qs in pairs(quests) do
+        local ok = not rewards[id]
+        for _, q in ipairs(qs) do
+            if TC.Quests:Faction(q) ~= 1 then ok = false end
+            for _, c in ipairs(TC.Quests:Copies(q)) do if TC.Quests:Faction(c) ~= 1 then ok = false end end
+        end
+        if ok and (not card or id < card) then card = id end
+    end
+    assert(card, "an Alliance-only card")
+    local w = W:For(card)
+    assert(#w.sources == 0 and w.otherFaction and w.otherFaction.faction == 1, "nothing for the Horde")
+    assert(W:Summary(card):find("Only from Alliance quests", 1, true), W:Summary(card))
+    local tip = mockTip()
+    W:AddTooltipLines(tip, card, 3)
+    assert(tip:Text():find("Only from Alliance quests", 1, true), tip:Text())
 end
 
 T.basic_cards_get_no_section = function(TC)

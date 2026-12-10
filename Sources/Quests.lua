@@ -39,6 +39,11 @@ function Quests:Canon(questID)
     return TC.QuestCanon and TC.QuestCanon[questID] or questID
 end
 
+-- Which faction can take a quest: 1 Alliance only, 2 Horde only, nil either (Data/QuestFaction.lua).
+function Quests:Faction(questID)
+    return TC.QuestFaction and TC.QuestFaction[questID]
+end
+
 -- The other copies of a canonical quest (other starting zones, other factions), lowest id first; often none.
 local copies
 local NO_COPIES = {}

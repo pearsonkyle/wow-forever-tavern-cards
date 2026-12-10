@@ -24,6 +24,7 @@ Data\Textures.lua
 Data\CardBacks.lua
 Data\QuestMap.lua
 Data\QuestInfo.lua
+Data\QuestFaction.lua
 Data\Rewards.lua
 Data\BossEvidence.lua
 Data\Icons.lua
