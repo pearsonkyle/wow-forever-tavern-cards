@@ -163,6 +163,37 @@ T.hero_class_card_says_how_it_unlocks = function(TC)
     assert(tip:Text():find("Death Knight decks unlock (any character reaching level 40)", 1, true), tip:Text())
 end
 
+T.quest_copies_list_every_giver = function(TC)
+    local W = setup(TC)
+    -- A Warrior quest Forever gives from more than one place (QuestCanon copies with their own giver).
+    local quest
+    for canon, card in pairs(QUESTS.WARRIOR) do
+        for _, copy in ipairs(TC.Quests:Copies(canon)) do
+            local a, b = TC.Quests:Info(canon), TC.Quests:Info(copy)
+            if b.giver and b.giver ~= a.giver and (not quest or canon < quest) then quest = canon end
+        end
+    end
+    assert(quest, "a quest with copies")
+    local card = QUESTS.WARRIOR[quest]
+    local s
+    for _, src in ipairs(W:For(card).sources) do if src.questID == quest then s = src end end
+    assert(s and s.more and #s.more > 0, "the other givers are listed")
+    local giver = s.more[1].giver
+    local tip = mockTip()
+    W:AddSourceLines(tip, s)
+    assert(tip:Text():find("or ", 1, true) and tip:Text():find(giver, 1, true), tip:Text())
+    assert(W:SearchText(card):find(giver:lower(), 1, true), "searchable by the other giver")
+    W:Print(card, s)
+    assert(TC.printed[#TC.printed]:find(giver, 1, true), TC.printed[#TC.printed])
+end
+
+T.summary_offers_crafting_once_every_source_paid = function(TC)
+    local W = setup(TC)
+    local card = QUESTS.WARRIOR[7]
+    for _, s in ipairs(W:For(card).sources) do TC.char.granted[s.key] = { c = card } end
+    assert(W:Summary(card):find("^Already earned here"), W:Summary(card))
+end
+
 T.basic_cards_get_no_section = function(TC)
     local W = setup(TC)
     local card = findCard(TC.Cards, function(id) return TC.Collection:IsBasic(id) end)

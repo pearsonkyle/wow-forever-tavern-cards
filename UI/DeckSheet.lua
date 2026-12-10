@@ -186,9 +186,11 @@ function DeckSheet:Create(page, onDone)
     clear:SetPoint("RIGHT", backButton, "LEFT", -BTN_GAP, 0)
     clear:SetText("Remove all")
     clear:SetScript("OnClick", function()
-        if not sheet.deck or Decks:Count(sheet.deck) == 0 then return end
-        TC:Confirm(("Remove all %d cards from %s?"):format(Decks:Count(sheet.deck), sheet.deck.name), function()
-            sheet:Clear()
+        local deck = sheet.deck
+        if not deck or Decks:Count(deck) == 0 then return end
+        -- Only the deck the question names: the dialog stays open if the player moves on to another deck.
+        TC:Confirm(("Remove all %d cards from %s?"):format(Decks:Count(deck), deck.name), function()
+            if sheet.deck == deck then sheet:Clear() end
         end)
     end)
     sheet.clearButton = clear

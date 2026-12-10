@@ -550,6 +550,17 @@ T.deck_sheet_marks_unowned_and_removes_all = function(TC)
     assert(rows[common].short == 1, "one of two owned: still one short")
     click(sheet.clearButton)   -- TC.Confirm says yes in this mock
     assert(TC.Decks:Count(deck) == 0 and deck.name == "Test" and deck.class == "MAGE", "emptied; name and class stay")
+    -- The question still open while the player edits another deck: Yes must not empty that one.
+    deck.cards[basic] = 2
+    local pending
+    local confirm = TC.Confirm
+    TC.Confirm = function(_, _, yes) pending = yes end
+    click(sheet.clearButton)
+    local other = { name = "Other", class = "MAGE", cards = { [basic] = 1 } }
+    sheet:SetDeck(other)
+    pending()
+    TC.Confirm = confirm
+    assert(TC.Decks:Count(other) == 1 and TC.Decks:Count(deck) == 2, "only the deck the question named")
 end
 
 return T

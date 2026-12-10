@@ -32,24 +32,41 @@ local function plural(n, word)
     return ("%d %s%s"):format(n, word, n == 1 and "" or (word:sub(-1) == "s" and "es" or "s"))
 end
 
-local function questSource(questID)
-    local info = TC.Quests:Info(questID)
-    -- Where to go: the giver's zone, named after the quest's own zone when that differs (Northshire Valley in
-    -- Elwynn Forest). A category ("Warrior") isn't a place: it goes on the label instead.
+-- Where to go for one copy of a quest, and who gives it: the giver's zone, named after the quest's own zone when
+-- that differs (Northshire Valley in Elwynn Forest). A category ("Warrior") isn't a place: it goes on the label.
+local function questPlace(info)
     local where = not info.category and info.zone or nil
     if info.giverZone and info.giverZone ~= where then
         where = where and (where .. " (" .. info.giverZone .. ")") or info.giverZone
     end
+    local detail
+    if where and info.giver then detail = where .. " - " .. info.giver else detail = where or info.giver end
+    return where, detail
+end
+
+local function questSource(questID)
+    local info = TC.Quests:Info(questID)
+    local where, detail = questPlace(info)
     local label = "Quest: " .. info.name
     local tags = {}
     if info.level and info.level > 0 then tags[#tags + 1] = "level " .. info.level end
     if info.category then tags[#tags + 1] = info.category .. " quest" end
     if #tags > 0 then label = ("%s  (%s)"):format(label, table.concat(tags, ", ")) end
-    local detail
-    if where and info.giver then detail = where .. " - " .. info.giver else detail = where or info.giver end
-    return { kind = "quest", key = "q:" .. questID, questID = questID, name = info.name, label = label,
+    local s = { kind = "quest", key = "q:" .. questID, questID = questID, name = info.name, label = label,
         short = "Quest: " .. info.name, detail = detail, level = info.level, zone = where, giver = info.giver,
         category = info.category }
+    -- Forever gives some quests from several places (one per starting zone or faction), all paying as this one:
+    -- each other giver is an "or" (the Horde druid's copy is in Thunder Bluff, not Darnassus).
+    local seen = { [detail or ""] = true }
+    for _, copy in ipairs(TC.Quests.Copies and TC.Quests:Copies(questID) or {}) do
+        local cw, cd = questPlace(TC.Quests:Info(copy))
+        if cd and not seen[cd] then
+            seen[cd] = true
+            s.more = s.more or {}
+            s.more[#s.more + 1] = { zone = cw, giver = TC.Quests:Info(copy).giver, detail = cd }
+        end
+    end
+    return s
 end
 
 local function rewardSource(key)
@@ -167,6 +184,7 @@ end
 function Where:AddSourceLines(tip, s)
     tip:AddLine(s.label, 1, 0.82, 0)
     if s.detail then tip:AddLine(s.detail, 1, 1, 1, true) end
+    for _, m in ipairs(s.more or {}) do tip:AddLine("or " .. m.detail, 0.8, 0.8, 0.8, true) end
     if s.done then tip:AddLine("Already earned on this character.", unpack(DIM)) end
     tip:AddLine("Click: print it in chat", unpack(BLUE))
 end
@@ -182,6 +200,10 @@ function Where:AddTooltipLines(tip, id, max)
         if shown >= max then break end
         tip:AddLine("  " .. s.label, unpack(WHITE))
         if s.detail then tip:AddLine("     " .. s.detail, unpack(GREY)) end
+        if s.more then
+            tip:AddLine("     or " .. s.more[1].detail, unpack(GREY))
+            if #s.more > 1 then tip:AddLine(("     or %d other places"):format(#s.more - 1), unpack(GREY)) end
+        end
         shown = shown + 1
     end
     if #w.open > shown then
@@ -209,8 +231,12 @@ end
 function Where:Summary(id)
     local w = self:For(id)
     if not w or w.basic then return nil end
-    local s = w.open[1] or w.sources[1]
+    local s = w.open[1]
     if s then return s.short end
+    if #w.sources > 0 then
+        -- Its sources here have all paid already: crafting is what's left.
+        return w.craft > 0 and ("Already earned here; craft for %d dust"):format(w.craft) or "Already earned on this character"
+    end
     if w.elsewhere then return elsewhereText(w.elsewhere) end
     if w.craft > 0 then return ("Craft for %d dust"):format(w.craft) end
 end
@@ -224,6 +250,10 @@ function Where:SearchText(id)
         if s.zone then parts[#parts + 1] = s.zone end
         if s.category then parts[#parts + 1] = s.category end
         if s.giver then parts[#parts + 1] = s.giver end
+        for _, m in ipairs(s.more or {}) do
+            if m.zone then parts[#parts + 1] = m.zone end
+            if m.giver then parts[#parts + 1] = m.giver end
+        end
     end
     return table.concat(parts, " "):lower()
 end
@@ -233,7 +263,9 @@ function Where:Print(id, s)
     local card = TC.Cards[id]
     if not card then return end
     if s then
-        TC:Print("%s: |cffffd100%s|r%s", card.name, s.label, s.detail and (" - " .. s.detail) or "")
+        local places = { s.detail }
+        for _, m in ipairs(s.more or {}) do places[#places + 1] = m.detail end
+        TC:Print("%s: |cffffd100%s|r%s", card.name, s.label, #places > 0 and (" - " .. table.concat(places, "; or ")) or "")
         return
     end
     local w = self:For(id)

@@ -39,6 +39,22 @@ function Quests:Canon(questID)
     return TC.QuestCanon and TC.QuestCanon[questID] or questID
 end
 
+-- The other copies of a canonical quest (other starting zones, other factions), lowest id first; often none.
+local copies
+local NO_COPIES = {}
+function Quests:Copies(questID)
+    if not copies then
+        copies = {}
+        for copy, canon in pairs(TC.QuestCanon or {}) do
+            local list = copies[canon]
+            if not list then list = {}; copies[canon] = list end
+            list[#list + 1] = copy
+        end
+        for _, list in pairs(copies) do table.sort(list) end
+    end
+    return copies[questID] or NO_COPIES
+end
+
 -- A stable card of that rarity for a source the maps don't know (seeded by its id). Hero class cards only once
 -- their decks are unlocked.
 function Quests:Fallback(seed, rarity)
@@ -112,14 +128,15 @@ local function questTitle(questID)
     return Quests:Info(questID).name
 end
 
--- Tooltip lines for a quest source: where it is and who gives it.
+-- Tooltip lines for the quest that paid a ledger entry or toast: where it is and who gives it. Headed "Earned from" so
+-- it doesn't read as one more way to get the card under the tooltip's "How to get it".
 function Quests:AddTooltipLines(tip, questID)
     local info = self:Info(questID)
     if not info then
         return
     end
     tip:AddLine(" ")
-    tip:AddLine(info.name, 1, 0.82, 0)
+    tip:AddLine("Earned from: " .. info.name, 1, 0.82, 0)
     local where = info.zone
     if info.giverZone and info.giverZone ~= where then
         where = where and (where .. " (" .. info.giverZone .. ")") or info.giverZone
